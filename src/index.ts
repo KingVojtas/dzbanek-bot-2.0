@@ -35,6 +35,7 @@ import { WishlistRadar } from './deals/steam/WishlistRadar';
 import { SteamLinkStore } from './deals/steam/steam-links';
 import { registerEvents } from './events';
 import { KitchenFm } from './fm/KitchenFm';
+import { KITCHEN_ROLES_CRON, syncKitchenRoles } from './greetings/tenure';
 import { SongReactionStore } from './fm/reactions';
 import { KitchenBoard } from './kitchen/KitchenBoard';
 import { KITCHEN_CHART_CRON } from './kitchen/chart';
@@ -346,6 +347,20 @@ async function main(): Promise<void> {
     jobs.push(ytDlpJob);
     logger.info(
       `yt-dlp update: cron "${YTDLP_UPDATE_CRON}" (${config.timezone}), next ${ytDlpJob.nextRun()?.toISOString() ?? '?'}.`,
+    );
+
+    const rolesJob = new Cron(KITCHEN_ROLES_CRON, cronOpts, () => {
+      if (stopped) return;
+      void syncKitchenRoles(client, logger).catch((error) =>
+        logger.error('Kitchen roles failed:', error),
+      );
+    });
+    jobs.push(rolesJob);
+    logger.info(
+      `Kitchen roles: cron "${KITCHEN_ROLES_CRON}" (${config.timezone}), next ${rolesJob.nextRun()?.toISOString() ?? '?'}.`,
+    );
+    void syncKitchenRoles(client, logger).catch((error) =>
+      logger.error('Kitchen roles failed:', error),
     );
     logger.info(`Multi-server ready: in ${client.guilds.cache.size} guild(s).`);
     publishHost(false);

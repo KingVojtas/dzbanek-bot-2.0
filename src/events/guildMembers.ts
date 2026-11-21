@@ -7,6 +7,7 @@ import {
   type GreetingPlace,
 } from '../greetings/messages';
 import { resolveGreetingChannel } from '../greetings/resolve-channel';
+import { assignKitchenRole } from '../greetings/tenure';
 
 export function registerGuildMemberEvents(client: Client, services: Services): void {
   client.on(Events.GuildMemberAdd, async (member) => {
@@ -14,6 +15,11 @@ export function registerGuildMemberEvents(client: Client, services: Services): v
       await sendWelcome(member, services);
     } catch (error) {
       services.logger.error('Welcome handler failed:', error);
+    }
+    try {
+      await assignKitchenRole(member, services.logger);
+    } catch (error) {
+      services.logger.error('Kitchen role failed:', error);
     }
   });
 
