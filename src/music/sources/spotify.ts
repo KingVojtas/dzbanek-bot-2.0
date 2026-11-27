@@ -35,6 +35,86 @@ interface SpotifyPaging<T> {
   next: string | null;
 }
 
+interface EmbedTrack {
+  uri?: string;
+  title?: string;
+  subtitle?: string;
+  duration?: number;
+}
+
+interface EmbedEntity {
+  type?: string;
+  trackList?: EmbedTrack[];
+}
+
+class SpotifyApiError extends Error {
+  constructor(
+    readonly status: number,
+    detail: string,
+  ) {
+    super(`Spotify API HTTP ${status}: ${detail.slice(0, 200) || 'error'}`);
+    this.name = 'SpotifyApiError';
+  }
+}
+
+function isSpotifyForbidden(error: unknown): boolean {
+  return error instanceof SpotifyApiError && error.status === 403;
+}
+
+const EMBED_USER_AGENT =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+/**
+ * Public playlist page. Development-mode apps get 403 on playlist tracks,
+ * and this page still lists title, artist, and duration.
+ */
+export function playlistTracksFromEmbedHtml(html: string): SpotifyTrackPayload[] {
+  const match = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+  if (!match?.[1]) return [];
+
+  let entity: EmbedEntity | undefined;
+  try {
+    const json = JSON.parse(match[1]) as {
+      props?: { pageProps?: { state?: { data?: { entity?: EmbedEntity } } } };
+    };
+    entity = json.props?.pageProps?.state?.data?.entity;
+  } catch {
+    return [];
+  }
+  if (entity?.type !== 'playlist' || !Array.isArray(entity.trackList)) return [];
+
+  const tracks: SpotifyTrackPayload[] = [];
+  for (const row of entity.trackList) {
+    if (tracks.length >= PLAYLIST_CAP) break;
+    const id = row.uri?.match(/^spotify:track:([A-Za-z0-9]+)$/)?.[1];
+    const name = row.title?.trim();
+    if (!id || !name) continue;
+    const artist = row.subtitle?.trim();
+    tracks.push({
+      id,
+      name,
+      duration_ms: typeof row.duration === 'number' ? row.duration : 0,
+      artists: artist ? [{ name: artist }] : [],
+      external_urls: { spotify: `https://open.spotify.com/track/${id}` },
+    });
+  }
+  return tracks;
+}
+
+async function fetchPlaylistEmbed(id: string): Promise<string> {
+  const response = await fetch(
+    `https://open.spotify.com/embed/playlist/${encodeURIComponent(id)}`,
+    {
+      headers: { 'User-Agent': EMBED_USER_AGENT, 'Accept-Language': 'en' },
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    },
+  );
+  if (!response.ok) {
+    throw new Error(`Spotify playlist page HTTP ${response.status}: ${response.statusText}`);
+  }
+  return response.text();
+}
+
 let cachedToken: SpotifyToken | null = null;
 
 export function isSpotifyUrl(input: string): boolean {
@@ -131,9 +211,7 @@ async function spotifyGet<T>(path: string): Promise<T> {
   });
   if (!response.ok) {
     const body = await response.text().catch(() => '');
-    throw new Error(
-      `Spotify API HTTP ${response.status}: ${body.slice(0, 200) || response.statusText}`,
-    );
+    throw new SpotifyApiError(response.status, body || response.statusText);
   }
   return (await response.json()) as T;
 }
@@ -274,6 +352,21 @@ export class SpotifySource {
   }
 
   private async fetchPlaylistTracks(id: string): Promise<SpotifyTrackPayload[]> {
+    try {
+      return await this.fetchPlaylistTracksFromApi(id);
+    } catch (error) {
+      if (!isSpotifyForbidden(error)) throw error;
+      const tracks = playlistTracksFromEmbedHtml(await fetchPlaylistEmbed(id));
+      if (tracks.length === 0) {
+        throw new Error('That Spotify playlist is private or has no public tracks.', {
+          cause: error,
+        });
+      }
+      return tracks;
+    }
+  }
+
+  private async fetchPlaylistTracksFromApi(id: string): Promise<SpotifyTrackPayload[]> {
     const items: SpotifyTrackPayload[] = [];
     let path: string | null = `/playlists/${id}/tracks?market=US&limit=50`;
 
