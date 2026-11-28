@@ -15,7 +15,15 @@ describe('kitchenRoleForStay', () => {
     assert.equal(kitchenRoleForStay(30 * DAY).name, 'Kuchtík');
     assert.equal(kitchenRoleForStay(90 * DAY - 1).name, 'Kuchtík');
     assert.equal(kitchenRoleForStay(90 * DAY).name, 'Kuchař');
-    assert.equal(kitchenRoleForStay(365 * DAY).name, 'Kuchař');
+    assert.equal(kitchenRoleForStay(180 * DAY - 1).name, 'Kuchař');
+    assert.equal(kitchenRoleForStay(180 * DAY).name, 'Šéfkuchař');
+    assert.equal(kitchenRoleForStay(365 * DAY - 1).name, 'Šéfkuchař');
+    assert.equal(kitchenRoleForStay(365 * DAY).name, 'Mistr kuchyně');
+    assert.equal(kitchenRoleForStay(2 * 365 * DAY - 1).name, 'Mistr kuchyně');
+    assert.equal(kitchenRoleForStay(2 * 365 * DAY).name, 'Strážce trouby');
+    assert.equal(kitchenRoleForStay(4 * 365 * DAY - 1).name, 'Strážce trouby');
+    assert.equal(kitchenRoleForStay(4 * 365 * DAY).name, 'Duše kuchyně');
+    assert.equal(kitchenRoleForStay(5 * 365 * DAY).name, 'Duše kuchyně');
   });
 
   it('keeps a clock skew on the first role', () => {
@@ -32,6 +40,10 @@ describe('kitchenRoleForStay', () => {
         '1573797809604395108',
         '1573797865162145973',
         '1573797906811719900',
+        null,
+        null,
+        '1573797957948412074',
+        null,
       ],
     );
   });
