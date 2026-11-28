@@ -341,7 +341,7 @@ export class KitchenFm {
     return cursor;
   }
 
-  /** The genre a new show on this server would open with. Rock when none has ended. */
+  /** The genre a new show on this server would open with. The all block when none has ended. */
   openingGenre(guildId: string): GenreId {
     return rotationAfter(this.rotationCursors.get(guildId)?.genre ?? null);
   }

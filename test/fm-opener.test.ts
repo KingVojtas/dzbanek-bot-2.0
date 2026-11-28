@@ -445,9 +445,9 @@ describe('KitchenFm prepares the next opener', () => {
     await h.fm.prepareNext({ id: 'g1', name: 'Kitchen' });
     const stored = h.fm.openerFor('g1');
     assert.ok(stored);
-    assert.equal(stored.genre, 'cz-rap');
+    assert.equal(stored.genre, 'all');
     assert.equal(stored.after, null);
-    assert.equal(h.fm.openingGenre('g1'), 'rock');
+    assert.equal(h.fm.openingGenre('g1'), 'all');
     assert.equal(stored.language, 'en');
     assert.equal(stored.voice, VOICE);
     assert.equal(stored.pcm?.length, 48_000 * 2 * 2);
@@ -459,7 +459,7 @@ describe('KitchenFm prepares the next opener', () => {
     assert.equal(h.searches.n, 0);
     assert.ok(
       h.infos.some((line) =>
-        /Kitchen FM in Kitchen: next opener ready: "Band g1 \d - Song \d" \(Czech rap\), clip 1.0 s, song 0.0 MB./.test(
+        /Kitchen FM in Kitchen: next opener ready: "Band g1 \d - Song \d" \(all\), clip 1.0 s, song 0.0 MB./.test(
           line,
         ),
       ),
@@ -552,7 +552,7 @@ describe('KitchenFm prepares the next opener', () => {
       assert.equal(h.fm.stop(guild.id), true);
       await waitFor(() => h.fm.openerFor(guild.id) !== null);
       const stored = h.fm.openerFor(guild.id);
-      assert.equal(stored?.genre, 'cz-rap');
+      assert.equal(stored?.genre, 'all');
       assert.equal(stored?.line.includes('12 AM'), false);
       assert.equal(stored?.line.includes('late night'), false);
       assert.equal(h.adds.n, 0);
@@ -639,7 +639,7 @@ describe('KitchenFm prepares the next opener', () => {
       await h.fm.prepareNext({ id: 'g1', name: 'Kitchen' });
       const stored = h.fm.openerFor('g1');
       assert.equal(stored?.after, null);
-      assert.equal(stored?.genre, 'cz-rap');
+      assert.equal(stored?.genre, 'all');
       h.fm.startBackgroundWork(() => [{ id: 'g1', name: 'Kitchen' }], {
         bootDelayMs: 60_000,
         gapMs: 0,
@@ -647,7 +647,7 @@ describe('KitchenFm prepares the next opener', () => {
       h.clock.now = Date.parse('2026-10-26T23:00:00.050Z');
       await new Promise((resolve) => setTimeout(resolve, 80));
       assert.equal(h.fm.openerFor('g1'), stored);
-      assert.equal(h.fm.openingGenre('g1'), 'rock');
+      assert.equal(h.fm.openingGenre('g1'), 'all');
       assert.equal(h.adds.n, 0);
     } finally {
       h.close();

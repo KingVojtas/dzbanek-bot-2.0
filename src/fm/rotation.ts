@@ -2,9 +2,11 @@ import type { GenreId } from './genres';
 
 /**
  * Kitchen FM's genre order. The same list on every server.
- * `other` is a bit of everything: kitchen songs with that genre, or none.
+ * `all` is a short block of songs this server already played, any genre.
+ * It is not a Deezer shelf, and a rock block does not borrow from it.
  */
 export const GENRE_ROTATION: readonly GenreId[] = [
+  'all',
   'rock',
   'rap',
   'edm',
@@ -17,8 +19,10 @@ export const GENRE_ROTATION: readonly GenreId[] = [
   'cz-pop',
   'indie',
   'latin',
-  'other',
 ];
+
+/** Songs in the `all` block. One short set, then the next genre. */
+export const ALL_BLOCK_SONGS = 5;
 
 /** How long a genre's Deezer playlist stays cached for every server. */
 export const GENRE_LIST_MS = 12 * 60 * 60 * 1000;
@@ -30,10 +34,10 @@ export interface RotationCursor {
 
 /**
  * The genre that follows `after`. Null is the start of the list, so a fresh
- * server opens with rock. An unknown id also starts at the beginning.
+ * server opens with the short all block. An unknown id also starts at the beginning.
  */
 export function rotationAfter(after: GenreId | null): GenreId {
-  const first = GENRE_ROTATION[0] ?? 'rock';
+  const first = GENRE_ROTATION[0] ?? 'all';
   if (!after) return first;
   const at = GENRE_ROTATION.indexOf(after);
   if (at < 0) return first;

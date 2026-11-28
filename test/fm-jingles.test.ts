@@ -163,8 +163,8 @@ describe('jingle picks', () => {
 });
 
 describe('jingle loudness', () => {
-  it('brings a jingle to about -20 dBFS and holds the peak under -1', () => {
-    assert.equal(JINGLE_TARGET_DB, -20);
+  it('brings a jingle to about -10 dBFS and holds the peak under -1', () => {
+    assert.equal(JINGLE_TARGET_DB, -10);
     assert.equal(JINGLE_PEAK_DB, -1);
     const square = constant(1000, 16_000);
     const out = normalizePcm(square, JINGLE_TARGET_DB);

@@ -1,7 +1,7 @@
 import type { Logger } from '../core/logger';
 import type { StationIntro, Track } from '../core/types';
 import { DedicationQueue, joinClips, joinIntro, type WaitingDedication } from './dedications';
-import type { GenreId } from './genres';
+import { genreName, type GenreId } from './genres';
 import { JINGLE_GAP_MS, namedJingle, playNewFindJingle, type JingleLibrary } from './jingles';
 import {
   joinNames,
@@ -223,6 +223,7 @@ export class StationIntros {
         newcomers: base.newcomers,
         how: about.how,
         by: about.by,
+        all: vibe === genreName('all', this.deps.language),
       }),
       this.slots(base, vibe, about),
       this.usedLines,

@@ -20,6 +20,7 @@ import {
 import {
   ChainVoice,
   PiperQueue,
+  PIPER_TARGET_DB,
   PiperVoice,
   cleanPiperText,
   djVoiceIdentity,
@@ -572,7 +573,7 @@ describe('PiperVoice', () => {
     });
   }
 
-  it('speaks one line, levels it to about -24 dBFS, and logs the speed', async () => {
+  it('speaks one line, levels it to the speech target, and logs the speed', async () => {
     const { infos, logger } = logs();
     let seenArgs: readonly string[] = [];
     let seenEnv = '';
@@ -610,7 +611,7 @@ describe('PiperVoice', () => {
     });
     const pcm = await timed.speak('Hello 🎧\n  there');
     assert.ok(pcm);
-    assert.ok(Math.abs(pcmLoudness(pcm) + 24) < 0.5, String(pcmLoudness(pcm)));
+    assert.ok(Math.abs(pcmLoudness(pcm) - PIPER_TARGET_DB) < 0.5, String(pcmLoudness(pcm)));
     const resampled = heard.pcm;
     assert.ok(resampled);
     assert.equal(resampled.length, raw.length);

@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { Logger } from '../core/logger';
-import { normalizePcm } from './jingles';
+import { levelSpeech, SPEECH_TARGET_DB } from './jingles';
 import { extractTarGz } from './piper-archive';
 import {
   PIPER_BINARY,
@@ -18,8 +18,8 @@ import {
 } from './piper-pins';
 import { DjVoice, MIN_LOUDNESS_DB, SPEAK_BUDGET_MS, pcmLoudness, type DjSpeaker } from './voice';
 
-/** Edge clips sit near this. Piper peaks at full scale, so each line is pulled down. */
-export const PIPER_TARGET_DB = -24;
+/** Same level as {@link SPEECH_TARGET_DB}. Kept so callers can name the voice. */
+export const PIPER_TARGET_DB = SPEECH_TARGET_DB;
 /** Nothing in a Piper line is allowed to reach this. */
 export const PIPER_PEAK_DB = -1;
 /** One file, this many times, then the install gives up on it. */
@@ -467,7 +467,7 @@ export class PiperVoice implements DjSpeaker {
       } catch (error) {
         return this.fail(errorText(error));
       }
-      const gained = normalizePcm(pcm, PIPER_TARGET_DB, PIPER_PEAK_DB);
+      const gained = levelSpeech(pcm);
       if (gained.length === 0 || pcmLoudness(gained) < MIN_LOUDNESS_DB) {
         return this.fail('The DJ clip is silent.');
       }

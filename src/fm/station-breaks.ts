@@ -187,8 +187,12 @@ export class StationBreaks {
       return;
     }
     const vibe = genreName(genre, this.deps.language);
-    set.line = `📻 Kitchen FM break · next up: ${genreName(genre, 'en')}`;
-    set.breakClip = this.composeBreak(genre, set, base, vibe);
+    const calling =
+      genre === 'all' && set.tracks[0] ? this.deps.speak(base, vibe, set.tracks[0], true) : '';
+    set.line = calling
+      ? `📻 ${calling}`
+      : `📻 Kitchen FM break · next up: ${genreName(genre, 'en')}`;
+    set.breakClip = this.composeBreak(genre, set, base, vibe, calling);
   }
 
   /**
@@ -200,8 +204,11 @@ export class StationBreaks {
     set: FmSet,
     base: SetBase,
     vibe: string,
+    announcement = '',
   ): Promise<StationIntro | null> {
-    const card = `📻 Kitchen FM break · next up: ${genreName(genre, 'en')}`;
+    const card = announcement
+      ? `📻 ${announcement}`
+      : `📻 Kitchen FM break · next up: ${genreName(genre, 'en')}`;
     const head = this.breakHead ?? Promise.resolve(emptyBreak());
     this.breakHead = null;
     const book = this.breakLines();
@@ -211,11 +218,14 @@ export class StationBreaks {
           {
             genre: genreName(genre, 'en'),
             songs: this.comingSongs(set.tracks),
-            count: String(blockSongCount(this.deps.blockSongs)),
+            count: String(
+              genre === 'all' ? set.tracks.length : blockSongCount(this.deps.blockSongs),
+            ),
           },
           this.breakVoices(),
           Math.random,
           this.breakFiles(genre),
+          announcement || undefined,
         ).catch((error: unknown) => {
           this.deps.logger.warn('Kitchen FM break failed:', error);
           return emptyBreak();

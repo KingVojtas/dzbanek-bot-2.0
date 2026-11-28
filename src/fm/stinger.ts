@@ -10,7 +10,7 @@ const FRAME = 4;
 /**
  * A rising four-note bell, as s16le 48 kHz stereo PCM.
  * Each note attacks quickly and decays. A soft second harmonic sits under it.
- * The peak is about -6 dBFS, and the end fades so the clip does not click.
+ * The peak is about -2 dBFS, and the end fades so the clip does not click.
  */
 export function stationChime(): Buffer {
   const frames = Math.round(CHIME_SECONDS * RATE);
@@ -41,8 +41,8 @@ export function stationChime(): Buffer {
 
   let peak = 0;
   for (const sample of raw) peak = Math.max(peak, Math.abs(sample));
-  // -6 dBFS against a full-scale 16-bit sample. Stay under the rail.
-  const target = 32_767 * 10 ** (-6 / 20);
+  // -2 dBFS against a full-scale 16-bit sample. Stay under the rail.
+  const target = 32_767 * 10 ** (-2 / 20);
   const gain = peak > 0 ? target / peak : 0;
   const pcm = Buffer.alloc(frames * FRAME);
   for (let i = 0; i < frames; i += 1) {

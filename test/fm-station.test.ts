@@ -331,10 +331,9 @@ describe('FmStation genre blocks', () => {
     }
   });
 
-  it("plays a pop block from the kitchen's own pop before it looks for finds", async () => {
-    // Twelve pop songs: rock, rap, EDM and Czech rap have nothing, so the
-    // rotation lands on pop. Its first two sets are the kitchen's own songs,
-    // so neither YouTube nor Deezer is asked for a find yet.
+  it('plays previously played pop as all, before it looks for finds', async () => {
+    // The kitchen's own songs open the show, whatever genre they are. That
+    // block does not ask Deezer or YouTube. A pop block comes from the playlist.
     const radio = show({
       pool: Array.from({ length: 12 }, (_, n) => kitchenSong('pop', n)),
       artistId: (key) => 100 + Number(key.split('|')[1]),
@@ -344,29 +343,35 @@ describe('FmStation genre blocks', () => {
     });
     const opening = await radio.play(5);
     assert.equal(opening.length, 5);
+    assert.ok(opening.every((song) => song.vibe === 'all'));
+    assert.ok(opening.every((song) => /pop/.test(song.title)));
     assert.equal(radio.calls.youtube, 0);
     assert.equal(radio.calls.deezer, 0);
-    const next = await radio.play(1);
-    const first = next[0];
-    assert.ok(first);
-    assert.match(first.title, /pop/);
-    assert.equal(first.vibe, 'pop');
-    assert.equal(radio.calls.youtube, 0);
   });
 
-  it('plays a rotation block of indie, then moves on to Latin', async () => {
+  it('plays a short all block, then indie, then Latin', async () => {
     const radio = show({
       pool: [
         ...Array.from({ length: 12 }, (_, n) => kitchenSong('indie', n)),
         ...Array.from({ length: 12 }, (_, n) => kitchenSong('latin', n)),
       ],
       blockSongs: 15,
-      searchOne: async () => null,
+      breakSeconds: 0,
+      genreList: async (genre) => {
+        if (genre === 'indie') return shelf('Indie Shelf', 'Indie Cut', 15);
+        if (genre === 'latin') return shelf('Latin Shelf', 'Latin Cut', 15);
+        return [];
+      },
+      searchOne: async (query) => found(query),
     });
-    const played = await radio.play(15);
+    const played = await radio.play(23);
     const vibe = played.map((song) => song.vibe?.replace(/ · new find$/, '') ?? '');
-    assert.deepEqual(vibe.slice(0, 12), Array(12).fill('indie'));
-    assert.deepEqual(vibe.slice(12, 15), Array(3).fill('Latin'));
+    assert.deepEqual(vibe.slice(0, 5), Array(5).fill('all'));
+    assert.ok(played.slice(0, 5).every((song) => /indie song|latin song/.test(song.title)));
+    assert.deepEqual(vibe.slice(5, 20), Array(15).fill('indie'));
+    assert.ok(played.slice(5, 20).every((song) => song.title.includes('Indie Cut')));
+    assert.deepEqual(vibe.slice(20, 23), Array(3).fill('Latin'));
+    assert.ok(played.slice(20, 23).every((song) => song.title.includes('Latin Cut')));
   });
 
   it('plays 20 songs from a 4-song kitchen without repeating one inside any 10', async () => {
@@ -497,7 +502,9 @@ describe('FmStation genre blocks', () => {
     });
     const first = await claude.play(1);
     assert.equal(first.length, 1);
-    assert.equal(discover, 0);
+    // Unaired kitchen songs open the all block, so Claude is not asked.
+    assert.equal(discover, null);
+    assert.equal(first[0]?.vibe, 'all');
     assert.equal(claude.calls.deezer, 0);
     assert.equal(claude.calls.youtube, 0);
     assert.equal(first[0]?.vibe?.includes('new find'), false);
@@ -584,6 +591,7 @@ describe('FmStation voice cache', () => {
     const radio = show({
       pool,
       blocks: false,
+      breakSeconds: 0,
       speak: async () => {
         calls += 1;
         return calls === 1 ? null : Buffer.alloc(4, 9);
@@ -606,6 +614,7 @@ describe('FmStation voice cache', () => {
     const radio = show({
       pool,
       blocks: false,
+      breakSeconds: 0,
       speak: () => {
         calls += 1;
         return new Promise((resolve) => {
@@ -702,6 +711,19 @@ function memJingles(
     },
   });
   return { lib, calls };
+}
+
+/** Playlist rows for one genre shelf. */
+function shelf(
+  artist: string,
+  title: string,
+  count: number,
+): { title: string; artist: string; durationSec: number }[] {
+  return Array.from({ length: count }, (_, n) => ({
+    title: `${title} ${n + 1}`,
+    artist,
+    durationSec: 200,
+  }));
 }
 
 /** A YouTube hit whose title is the search query, so `isSameSong` accepts it. */
@@ -1090,19 +1112,27 @@ describe('FmStation genre rotation', () => {
     ...Array.from({ length: 20 }, (_, n) => kitchenSong('rap', n)),
   ];
 
-  it('plays 15 rock songs, then rap, and trims the last set of a shorter block', async () => {
+  it('plays the all block, then 12 rock songs, then rap', async () => {
     const infos: string[] = [];
     const radio = show({
       pool: rotationPool,
       infos,
       blockSongs: 12,
       breakSeconds: 0,
-      searchOne: async () => null,
+      genreList: async (genre) => {
+        if (genre === 'rock') return shelf('Rock Shelf', 'Rock Cut', 12);
+        if (genre === 'rap') return shelf('Rap Shelf', 'Rap Cut', 5);
+        return [];
+      },
+      searchOne: async (query) => found(query),
     });
-    const played = await radio.play(13);
-    const vibe = played.map((song) => song.vibe ?? '');
-    assert.deepEqual(vibe.slice(0, 12), Array(12).fill('rock'));
-    assert.equal(vibe[12], 'rap');
+    const played = await radio.play(18);
+    const vibe = played.map((song) => song.vibe?.replace(/ · new find$/, '') ?? '');
+    assert.deepEqual(vibe.slice(0, 5), Array(5).fill('all'));
+    assert.ok(played.slice(0, 5).every((song) => /rock song|rap song/.test(song.title)));
+    assert.deepEqual(vibe.slice(5, 17), Array(12).fill('rock'));
+    assert.ok(played.slice(5, 17).every((song) => song.title.includes('Rock Cut')));
+    assert.equal(vibe[17], 'rap');
     assert.ok(infos.some((line) => line.includes('rock for 12 songs (next: rap).')));
   });
 
@@ -1111,7 +1141,12 @@ describe('FmStation genre rotation', () => {
       pool: rotationPool,
       blockSongs: 15,
       breakSeconds: 0,
-      searchOne: async () => null,
+      genreList: async (genre) => {
+        if (genre === 'rock') return shelf('Rock Shelf', 'Rock Cut', 15);
+        if (genre === 'rap') return shelf('Rap Shelf', 'Rap Cut', 5);
+        return [];
+      },
+      searchOne: async (query) => found(query),
     });
     const first = await radio.play(10);
     radio.station.heard({
@@ -1120,36 +1155,42 @@ describe('FmStation genre rotation', () => {
       durationSec: 180,
       requestedBy: 'Vojta',
     });
-    const rest = await radio.play(6);
+    const rest = await radio.play(11);
     const played = [...first, ...rest];
-    assert.deepEqual(
-      played.slice(0, 15).map((song) => song.vibe),
-      Array(15).fill('rock'),
-    );
-    assert.equal(played[15]?.vibe, 'rap');
+    const vibe = played.map((song) => song.vibe?.replace(/ · new find$/, '') ?? '');
+    assert.deepEqual(vibe.slice(0, 5), Array(5).fill('all'));
+    assert.deepEqual(vibe.slice(5, 20), Array(15).fill('rock'));
+    assert.equal(vibe[20], 'rap');
   });
 
   it('starts the next show at the genre after the one this show ended on', async () => {
     const cursor: RotationCursor = { genre: null };
+    const lists = async (genre: GenreId) => {
+      if (genre === 'rock') return shelf('Rock Shelf', 'Rock Cut', 12);
+      if (genre === 'rap') return shelf('Rap Shelf', 'Rap Cut', 5);
+      return [];
+    };
     const first = show({
       pool: rotationPool,
       rotationCursor: cursor,
       breakSeconds: 0,
-      searchOne: async () => null,
+      genreList: lists,
+      searchOne: async (query) => found(query),
     });
     const played = await first.play(5);
-    assert.ok(played.every((song) => song.vibe === 'rock'));
+    assert.ok(played.every((song) => song.vibe === 'all'));
     first.station.end();
-    assert.equal(cursor.genre, 'rock');
+    assert.equal(cursor.genre, 'all');
 
     const second = show({
       pool: rotationPool,
       rotationCursor: cursor,
       breakSeconds: 0,
-      searchOne: async () => null,
+      genreList: lists,
+      searchOne: async (query) => found(query),
     });
     const again = await second.play(5);
-    assert.ok(again.every((song) => song.vibe === 'rap'));
+    assert.ok(again.every((song) => song.vibe?.startsWith('rock')));
     const urls = new Set(played.map((song) => song.url));
     assert.ok(again.every((song) => !urls.has(song.url)));
   });
@@ -1166,15 +1207,16 @@ describe('FmStation genre rotation', () => {
       searchOne: async () => null,
     });
     const played = await radio.play(5);
-    assert.ok(played.every((song) => song.vibe === 'EDM'));
+    assert.ok(played.every((song) => song.vibe === 'all'));
     const urls = played.map((song) => song.url);
     assert.equal(urls.includes(aired[0]!.url!), false);
     assert.equal(urls.includes(aired[1]!.url!), false);
+    await radio.play(1);
     assert.ok(infos.some((line) => line.includes('no playable songs for rock')));
     assert.ok(infos.some((line) => line.includes('no playable songs for rap')));
   });
 
-  it('skips "a bit of everything" until five unaired songs are waiting', async () => {
+  it('plays one to five previously played songs as all, any genre', async () => {
     const infos: string[] = [];
     const short = show({
       pool: [1, 2, 3, 4].map((n) => kitchenSong('other', n)),
@@ -1182,10 +1224,13 @@ describe('FmStation genre rotation', () => {
       breakSeconds: 0,
       searchOne: async () => null,
     });
-    await short.play(4);
-    // The fallback's mixed theme shares the name, so check that no rotation block started.
+    const few = await short.play(4);
+    assert.equal(few.length, 4);
+    assert.ok(few.every((song) => song.vibe === 'all'));
     assert.ok(!infos.some((line) => line.includes('a bit of everything for 15 songs')));
-    assert.ok(infos.some((line) => line.includes('no playable songs for a bit of everything')));
+    assert.ok(!infos.some((line) => line.includes('no playable songs for a bit of everything')));
+    assert.equal(short.calls.deezer, 0);
+    assert.equal(short.calls.youtube, 0);
 
     const ready = show({
       pool: [1, 2, 3, 4, 5].map((n) => kitchenSong('other', n)),
@@ -1196,12 +1241,12 @@ describe('FmStation genre rotation', () => {
       },
     });
     const songs = await ready.play(5);
-    assert.ok(songs.every((song) => song.vibe === 'a bit of everything'));
+    assert.ok(songs.every((song) => song.vibe === 'all'));
     assert.equal(ready.calls.deezer, 0);
     assert.equal(ready.calls.youtube, 0);
   });
 
-  it('plays a playlist for the first genre when the kitchen has never played it', async () => {
+  it('plays a rock playlist after all, and leaves out a song that already aired', async () => {
     const queries: string[] = [];
     const radio = show({
       pool: [1, 2, 3, 4, 5, 6].map((n) => kitchenSong('pop', n)),
@@ -1232,11 +1277,14 @@ describe('FmStation genre rotation', () => {
         return found(query);
       },
     });
-    const played = await radio.play(1);
-    assert.equal(played.length, 1);
-    assert.equal(played[0]?.title.includes('Old Hit'), false);
-    assert.match(played[0]?.vibe ?? '', /rock/);
-    assert.match(played[0]?.vibe ?? '', /new find/);
+    const played = await radio.play(6);
+    assert.equal(played.length, 6);
+    assert.ok(played.slice(0, 5).every((song) => song.vibe === 'all'));
+    assert.ok(played.slice(0, 5).every((song) => song.title.includes('pop song')));
+    const rock = played[5];
+    assert.equal(rock?.title.includes('Old Hit'), false);
+    assert.match(rock?.vibe ?? '', /rock/);
+    assert.match(rock?.vibe ?? '', /new find/);
     assert.equal(
       queries.some((query) => query.includes('Old Hit')),
       false,
@@ -1272,7 +1320,8 @@ describe('FmStation genre rotation', () => {
       },
     });
     const sets: { vibe: string; pcm: Buffer | null; text: string }[] = [];
-    for (let i = 0; i < 16; i += 1) {
+    // Five songs of all, fifteen of rock, then the first rap song.
+    for (let i = 0; i < 21; i += 1) {
       const track = await radio.station.upNext();
       assert.ok(track, infos.join('\n'));
       const intro = await radio.station.intro(track);
@@ -1286,7 +1335,7 @@ describe('FmStation genre rotation', () => {
       radio.station.starting(track);
       radio.setClock(START + (i + 1) * SONG_MS);
     }
-    assert.equal(sets.length, 4, `${sets.map((set) => set.vibe).join(' | ')}\n${infos.join('\n')}`);
+    assert.equal(sets.length, 5, `${sets.map((set) => set.vibe).join(' | ')}\n${infos.join('\n')}`);
     const lead = await lib.clip(namedJingle(lib.files(), 'new-find'));
     assert.ok(lead);
     const line = Buffer.from('line');
@@ -1294,21 +1343,23 @@ describe('FmStation genre rotation', () => {
     const clips = sets.map((set) => set.pcm);
     assert.deepEqual(
       sets.map((set) => set.vibe),
-      ['rock · new find', 'rock · new find', 'rock · new find', 'rap · new find'],
+      ['all', 'rock · new find', 'rock · new find', 'rock · new find', 'rap · new find'],
     );
+    // all, then the first set of rock: no new-find jingle yet.
     assert.equal(clips[0]?.equals(line), true);
-    const sung = clips[1];
+    assert.equal(clips[1]?.equals(line), true);
+    const sung = clips[2];
     assert.ok(sung);
     assert.equal(sung.length, withJingle);
     assert.equal(sung.subarray(0, lead.length).equals(lead), true);
     assert.equal(sung.subarray(sung.length - line.length).equals(line), true);
-    assert.equal(clips[2]?.equals(line), true);
     assert.equal(clips[3]?.equals(line), true);
+    assert.equal(clips[4]?.equals(line), true);
     assert.deepEqual(
       sets.map((set) => set.text),
       speaks,
     );
-    assert.equal(speaks.length, 4);
+    assert.equal(speaks.length, 5);
   });
 
   it('plays the break before the next block, and skips it when breakSeconds is 0', async () => {
@@ -1326,13 +1377,14 @@ describe('FmStation genre rotation', () => {
       breakSeconds: 8,
       speak: voice.speak,
       jingle: voice as DjSpeaker,
-      searchOne: async () => null,
+      genreList: async (genre) => (genre === 'rock' ? shelf('Rock Shelf', 'Rock Cut', 5) : []),
+      searchOne: async (query) => found(query),
     });
     await radio.play(5);
     const next = await radio.station.upNext();
     assert.ok(next);
     const intro = await radio.station.intro(next);
-    assert.match(intro?.text ?? '', /^📻 Kitchen FM break · next up: rap$/);
+    assert.match(intro?.text ?? '', /^📻 Kitchen FM break · next up: rock$/);
     assert.ok((intro?.pcm?.length ?? 0) > pcm(1).length);
     assert.equal(intro?.text.includes('{'), false);
 
@@ -1349,20 +1401,52 @@ describe('FmStation genre rotation', () => {
     const line = await quiet.station.intro(plain);
     assert.equal((line?.text ?? '').includes('Kitchen FM break'), false);
   });
+
+  it('calls the server, the time, and the first song when all starts', async () => {
+    const lines = {} as LineFile['lines'];
+    for (const moment of Object.keys(LINE_MOMENTS) as Moment[]) lines[moment] = [];
+    lines.allOpen = [
+      '{station} calling {server}. It is {time}. A short block of all the music played on this server, starting with {song}.',
+    ];
+    const speaks: string[] = [];
+    const radio = show({
+      pool: [kitchenSong('pop', 1)],
+      lines: new LineBook({ version: 1, lines }),
+      breakSeconds: 0,
+      speak: async (text) => {
+        speaks.push(text);
+        return Buffer.from('live');
+      },
+      searchOne: async () => {
+        throw new Error('all does not search');
+      },
+    });
+    const track = await radio.station.upNext();
+    assert.ok(track);
+    const intro = await radio.station.intro(track);
+    const text = intro?.text ?? '';
+    assert.match(text, /Kitchen FM calling Kitchen/);
+    assert.match(text, /It is \d/);
+    assert.match(text, /pop song 1 by pop artist 1/);
+    assert.equal(text.includes('{'), false);
+    assert.equal(speaks.length, 1);
+    assert.equal(radio.calls.youtube, 0);
+  });
 });
 
 describe('FmStation prepared opener', () => {
   const pool = () => [0, 1, 2, 3, 4, 5].map((n) => kitchenSong('cz-rap', n));
 
-  it('opens with the prepared song and fills the rest of set 1 without searching or speaking', async () => {
+  it('opens the all block with the prepared song and does not search', async () => {
     const songs = pool();
-    const opener = preparedFor(songs[0]!);
+    const opener = preparedFor(songs[0]!, { genre: 'all' });
     const infos: string[] = [];
     const speaks: string[] = [];
     let consumed = 0;
     const radio = show({
       pool: songs,
       prepared: opener,
+      breakSeconds: 0,
       onConsume: () => {
         consumed += 1;
       },
@@ -1381,17 +1465,19 @@ describe('FmStation prepared opener', () => {
     assert.equal(new Set(played.map((song) => song.url)).size, 5);
     assert.ok(played.every((song) => songs.some((item) => item.url === song.url)));
     assert.equal(radio.calls.youtube, 0);
-    assert.deepEqual(speaks, []);
+    // The all line says the clock, so a clip prepared earlier is not reused.
+    assert.equal(speaks.length, 1);
+    assert.match(speaks[0] ?? '', /all/);
+    assert.match(speaks[0] ?? '', /cz-rap song 0 by cz-rap artist 0/);
     assert.equal(consumed, 1);
     assert.ok(
       infos.includes(
-        'Kitchen FM in Kitchen: using the prepared opener "cz-rap artist 0 - cz-rap song 0" (Czech rap).',
+        'Kitchen FM in Kitchen: using the prepared opener "cz-rap artist 0 - cz-rap song 0" (all).',
       ),
     );
     const intro = await radio.station.intro(opener.track);
-    assert.equal(intro?.text, opener.line);
-    assert.equal(intro?.pcm, opener.pcm);
-    assert.deepEqual(speaks, []);
+    assert.equal(intro?.text, speaks[0]);
+    assert.equal(intro?.pcm?.equals(Buffer.from('live')), true);
   });
 
   it('puts the prepared song on air at once, even when its genre still needs finds', async () => {
@@ -1462,13 +1548,14 @@ describe('FmStation prepared opener', () => {
     assert.equal(radio.station.preloadedAudio(first!), null);
   });
 
-  it('uses the prepared song and synthesizes the line when the clip is missing', async () => {
+  it('uses the prepared all song and speaks a live line when the old clip cannot', async () => {
     const songs = pool();
-    const opener = preparedFor(songs[0]!, { pcm: null });
+    const opener = preparedFor(songs[0]!, { genre: 'all', pcm: null });
     const speaks: string[] = [];
     const radio = show({
       pool: songs,
       prepared: opener,
+      breakSeconds: 0,
       speak: async (text) => {
         speaks.push(text);
         return Buffer.from('live');
@@ -1480,10 +1567,11 @@ describe('FmStation prepared opener', () => {
     const played = await radio.play(1);
     assert.equal(played[0]?.url, opener.track.url);
     assert.equal(radio.calls.youtube, 0);
-    assert.deepEqual(speaks, [opener.line]);
-    const intro = await radio.station.intro(opener.track);
-    assert.equal(intro?.text, opener.line);
     assert.equal(speaks.length, 1);
+    assert.notEqual(speaks[0], opener.line);
+    assert.match(speaks[0] ?? '', /all/);
+    const intro = await radio.station.intro(opener.track);
+    assert.equal(intro?.text, speaks[0]);
   });
 
   async function fallsBack(
@@ -1507,6 +1595,7 @@ describe('FmStation prepared opener', () => {
     const radio = show({
       pool: songs,
       prepared: opener,
+      breakSeconds: 0,
       onConsume: () => {
         consumed += 1;
       },
@@ -1600,12 +1689,12 @@ describe('FmStation prepared opener', () => {
         throw new Error('YouTube should not be asked');
       },
     });
-    const found = await radio.station.prepareOpener();
-    assert.ok(found);
-    assert.match(found.line, /^Welcome in, Kitchen\. Czech rap starts with /);
-    assert.equal(found.line.includes('12 AM'), false);
-    assert.equal(found.line.includes('late night'), false);
-    assert.equal(/\{(time|daypart)\}/.test(found.line), false);
+    const foundOpener = await radio.station.prepareOpener();
+    assert.ok(foundOpener);
+    assert.match(foundOpener.line, /^Welcome in, Kitchen\. all starts with /);
+    assert.equal(foundOpener.line.includes('12 AM'), false);
+    assert.equal(foundOpener.line.includes('late night'), false);
+    assert.equal(/\{(time|daypart)\}/.test(foundOpener.line), false);
     assert.deepEqual(speaks, []);
     assert.equal(radio.calls.youtube, 0);
   });
@@ -1619,7 +1708,7 @@ describe('FmStation prepared opener', () => {
     assert.ok(found);
     assert.equal(
       found.line,
-      `Kitchen, this is Kitchen FM. We're going for Czech rap. First up, ${found.title} by ${found.artist}.`,
+      `Kitchen, this is Kitchen FM. We're going for all. First up, ${found.title} by ${found.artist}.`,
     );
     assert.equal(found.line.includes('12 AM'), false);
     assert.equal(found.line.includes('late night'), false);

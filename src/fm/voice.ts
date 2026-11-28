@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 import type { Logger } from '../core/logger';
+import { levelSpeech } from './jingles';
 
 /** A stuck handshake is dropped. A line connects in about a second. */
 const CONNECT_TIMEOUT_MS = 4_000;
@@ -440,7 +441,7 @@ export class DjVoice implements DjSpeaker {
       });
       const elapsedMs = this.now() - started;
       const decode = this.hooks.decode ?? decodeClip;
-      const pcm = await decode(race.buffer);
+      const pcm = levelSpeech(await decode(race.buffer));
       if (pcm.length === 0 || pcmLoudness(pcm) < MIN_LOUDNESS_DB) {
         throw new SpeakMiss('The DJ clip is silent.', race.attempt, elapsedMs);
       }

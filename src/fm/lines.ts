@@ -14,6 +14,8 @@ export const LINE_MOMENTS = {
   byCatch: { min: 15, words: 40, needs: ['by'] },
   newFind: { min: 15, words: 40, needs: [] },
   lateNight: { min: 40, words: 40, needs: ['genre', 'song'] },
+  /** A short block of songs this server already played, any genre. */
+  allOpen: { min: 15, words: 40, needs: ['server', 'time', 'song'] },
   dedication: { min: 3, words: 40, needs: ['from', 'message'] },
 } as const;
 
@@ -122,7 +124,11 @@ export function momentsFor(facts: {
   newcomers: readonly string[];
   how: 'play' | 'catch' | 'new';
   by: string | null;
+  /** The block is songs this server already played, not one genre. */
+  all?: boolean;
 }): Moment[] {
+  // The calling line names the server, the time, and the first song. Nothing else.
+  if (facts.all) return ['allOpen'];
   const main: Moment =
     facts.set <= 1
       ? 'showOpen'
@@ -199,7 +205,8 @@ export class LineBook {
         moment === 'showOpen' ||
         moment === 'blockOpen' ||
         moment === 'setOpen' ||
-        moment === 'lateNight',
+        moment === 'lateNight' ||
+        moment === 'allOpen',
     );
     if (!main || this.of(main).length === 0) return null;
     const parts: string[] = [];

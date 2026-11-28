@@ -237,6 +237,23 @@
       "The night gets its own block of {genre}. We open it with {song}.",
       "It's {time} and the cookie jar is still out. This short block: {genre}, starting with {song}."
     ],
+    "allOpen": [
+      "{station} calling {server}. It's {time}. A short block of all the music played on this server, starting with {song}.",
+      "{station} to {server}. The clock says {time}. A short run of every song this server has played, opening with {song}.",
+      "Calling {server} from {station}. It's {time}. For a few songs, all the music played here, starting with {song}.",
+      "{server}, this is {station}. It's {time}. A short block of songs this kitchen already played, and we start with {song}.",
+      "It's {time} on {station}. {server}, a short block of everything played on this server, first up {song}.",
+      "{station} calling {server} at {time}. All the music this server has played, just a short block, beginning with {song}.",
+      "Hey {server}. It's {time}. {station} has a short block of every song this server put on, starting with {song}.",
+      "{server}, {station} here. It's {time}. A short stack of songs this server has played, and the first is {song}.",
+      "It's {time}. {station} calling {server} with a short block of all the music played here, starting with {song}.",
+      "{station} for {server}. It's {time}. A few songs from everything this server has played, and the opener is {song}.",
+      "Good {daypart}, {server}. It's {time} and {station} is on with a short block of songs this server played, starting with {song}.",
+      "{server}, pull up a chair. It's {time}. {station} is serving a short block of all the music played on this server, and first is {song}.",
+      "This is {station} for {server}. It's {time}. Not one shelf: a short block of everything played here, starting with {song}.",
+      "{station} calling {server}. It's {time}. Before the next genre, a short block of all the music this server played, starting with {song}.",
+      "{server}, cookies can wait. It's {time}. {station} is playing a short block of all the music from this server, starting with {song}."
+    ],
     "dedication": [
       "A message from {from} for {to}: \"{message}\". Here's {song}.",
       "A message from {from} for {to}: \"{message}\".",

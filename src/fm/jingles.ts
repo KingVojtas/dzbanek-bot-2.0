@@ -12,8 +12,17 @@ const FRAME = 4;
 /** Signed 16-bit full scale, short of the negative rail. */
 const FULL_SCALE = 32_767;
 
-/** Short jingles and sweepers are brought to this RMS. */
-export const JINGLE_TARGET_DB = -20;
+/**
+ * Short jingles and sweepers, as RMS. Songs from YouTube sit near this,
+ * so a promo should not drop out beside them.
+ */
+export const JINGLE_TARGET_DB = -10;
+/**
+ * Spoken lines, as RMS. A raw voice peaks near full scale and sits nearer
+ * -24, which disappears next to a song. Peaks are squeezed first so the
+ * line can actually reach this without the cap holding it down.
+ */
+export const SPEECH_TARGET_DB = -12;
 /** Nothing in a jingle is allowed to reach this. */
 export const JINGLE_PEAK_DB = -1;
 /** A bed under spoken parts, after it is normalized. */
@@ -272,6 +281,32 @@ function scale(
     const scaled = Math.round(source[i]! * gain);
     view[i] = scaled > cap ? cap : scaled < -cap ? -cap : scaled;
   }
+}
+
+/**
+ * Pull samples above `thresholdDb` toward that level. A spoken line is
+ * peaky, so a plain gain hits the peak cap and stays quiet.
+ */
+export function compressPeaks(pcm: Buffer, thresholdDb = -14, ratio = 4): Buffer {
+  const source = samplesOf(pcm);
+  const threshold = FULL_SCALE * 10 ** (thresholdDb / 20);
+  const { buffer, view } = blankPcm(source.length);
+  for (let i = 0; i < source.length; i += 1) {
+    const sample = source[i]!;
+    const abs = sample < 0 ? -sample : sample;
+    const shaped = abs > threshold ? threshold + (abs - threshold) / ratio : abs;
+    const signed = sample < 0 ? -shaped : shaped;
+    view[i] = Math.round(Math.max(-FULL_SCALE, Math.min(FULL_SCALE, signed)));
+  }
+  return buffer;
+}
+
+/**
+ * A spoken line at {@link SPEECH_TARGET_DB}, peaks squeezed so the RMS
+ * can get there. The peak still stays under {@link JINGLE_PEAK_DB}.
+ */
+export function levelSpeech(pcm: Buffer): Buffer {
+  return normalizePcm(compressPeaks(pcm), SPEECH_TARGET_DB, JINGLE_PEAK_DB);
 }
 
 /**

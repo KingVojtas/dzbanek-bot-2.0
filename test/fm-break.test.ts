@@ -126,7 +126,7 @@ describe('station chime', () => {
       peak = Math.max(peak, Math.abs(left));
     }
     const db = 20 * Math.log10(peak / 32_767);
-    assert.ok(db > -7 && db < -5, String(db));
+    assert.ok(db > -3 && db < -1, String(db));
     // The last moment fades out, so the clip does not end on a click.
     assert.ok(Math.abs(chime.readInt16LE(chime.length - 4)) < peak / 20);
 

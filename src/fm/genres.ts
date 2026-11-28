@@ -21,6 +21,11 @@ export const GENRES = [
   { id: 'latin', en: 'Latin', cs: 'latina', query: 'latin hits' },
   { id: 'country', en: 'country', cs: 'country', query: 'country hits' },
   { id: 'other', en: 'a bit of everything', cs: 'od všeho trochu' },
+  /**
+   * Not a Deezer shelf. A short block of songs this server already played,
+   * whatever genre they are. classifyGenre never returns it.
+   */
+  { id: 'all', en: 'all', cs: 'všechno' },
 ] as const;
 
 export type GenreId = (typeof GENRES)[number]['id'];
@@ -135,8 +140,9 @@ const PLAYLIST_WORDS: Partial<Record<GenreId, RegExp>> = {
   country: /country/,
 };
 
-/** Whether a Deezer playlist's title names `id`. A genre without words takes any title. */
+/** Whether a Deezer playlist's title names `id`. A genre without words takes any title. `all` is not a playlist. */
 export function playlistFits(id: GenreId, title: string): boolean {
+  if (id === 'all') return false;
   const words = PLAYLIST_WORDS[id];
   if (!words) return true;
   return words.test(title.toLowerCase().normalize('NFD').replace(/\p{M}/gu, ''));
@@ -219,6 +225,8 @@ function familyOf(name: string): Family | null {
   if (/latin|reggaeton|salsa|bachata/.test(text)) return 'latin';
   if (/\bcountry\b|americana|bluegrass/.test(text)) return 'country';
   if (text.includes('indie')) return 'indie';
+  // "Pop Rock" is pop. A bare "rock", or "alternative rock", stays rock.
+  if (/pop[\s/-]*rock/.test(text)) return 'pop';
   if (text.includes('alternativ') || text.includes('rock')) return 'rock';
   if (text.includes('pop')) return 'pop';
   return null;

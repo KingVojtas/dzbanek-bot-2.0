@@ -12,7 +12,7 @@ import { DedicationQueue, dedicationText, type WaitingDedication } from './dedic
 import { JingleLibrary, openingJingle, type JingleFile } from './jingles';
 import type { GenreId, GenreIndex } from './genres';
 import { genreName } from './genres';
-import { rotationAfter, GENRE_ROTATION, type RotationCursor } from './rotation';
+import { rotationAfter, ALL_BLOCK_SONGS, GENRE_ROTATION, type RotationCursor } from './rotation';
 import type { LineBook } from './lines';
 import {
   openerDropReason,
@@ -687,8 +687,10 @@ export class FmStation implements PlayerStation {
     this.remember(track, opener.key);
     this.aired.markPlanned(opener.key, track.url);
     if (opener.key && opener.key !== '|') this.recent.push(opener.key);
-    this.heldLine = opener.line;
-    this.heldClip = opener.pcm?.length ? opener.pcm : undefined;
+    // The all block says the clock. A line prepared hours ago cannot.
+    this.heldLine = opener.genre === 'all' ? null : opener.line;
+    this.heldClip =
+      opener.genre === 'all' ? undefined : opener.pcm?.length ? opener.pcm : undefined;
     this.preloaded = opener.audio?.length ? { url: track.url, audio: opener.audio } : null;
     const name = genreName(opener.genre, this.deps.language);
     this.deps.logger.info(
@@ -1352,7 +1354,8 @@ export class FmStation implements PlayerStation {
       if (this.ended) return null;
       if (seen.has(genre)) break;
       seen.add(genre);
-      const cap = Math.min(SET_MAX, blockSongCount(this.deps.blockSongs));
+      const cap =
+        genre === 'all' ? ALL_BLOCK_SONGS : Math.min(SET_MAX, blockSongCount(this.deps.blockSongs));
       const hold =
         base.set > 1 &&
         this.breaks.breakHead !== null &&
@@ -1387,8 +1390,8 @@ export class FmStation implements PlayerStation {
 
   /**
    * One rotation set. A new genre needs five playable songs before it is
-   * claimed, so a thin shelf is not announced and then skipped. Enough fresh
-   * kitchen songs publish set 1 at the first one.
+   * claimed, so a thin shelf is not announced and then skipped. `all` is the
+   * server's own songs and can be shorter.
    */
   private async buildRotationSet(
     genre: GenreId,
@@ -1406,6 +1409,23 @@ export class FmStation implements PlayerStation {
     const fresh = this.freshFor(genre, open, index);
     const vibe = genreName(genre, this.deps.language);
 
+    // Previously played songs, every genre. Not mixed into rock, pop, or the rest.
+    if (genre === 'all') {
+      if (fresh.length === 0) return null;
+      const tracks: Track[] = [];
+      const room = Math.min(ALL_BLOCK_SONGS, Math.max(1, cap));
+      this.claim(tracks, vibe, newBlock, genre);
+      this.leadWithPrepared(tracks, genre);
+      const limit = this.oneSong() ? 1 : room;
+      await this.loadOrdered(fresh.slice(0, limit), tracks, limit);
+      if (tracks.length > room) this.dropTracks(tracks.splice(room));
+      if (tracks.length === 0) {
+        this.release(tracks);
+        return null;
+      }
+      return this.sealed(base, vibe, newBlock, tracks, holdLine, genre);
+    }
+
     // The prepared opener proved this genre when it was made. Put it on air now and
     // fill the set behind it, instead of proving the genre a second time first.
     if (
@@ -1419,7 +1439,7 @@ export class FmStation implements PlayerStation {
       this.claim(tracks, vibe, newBlock, genre);
       this.leadWithPrepared(tracks, genre);
       if (this.live.set) {
-        await this.gatherRotation(genre, pool, fresh, listenerIds, index, tracks, 1, take);
+        await this.gatherRotation(genre, pool, listenerIds, index, tracks, 1, take);
         if (tracks.length > take) this.dropTracks(tracks.splice(take));
         return this.sealed(base, vibe, newBlock, tracks, holdLine, genre);
       }
@@ -1431,7 +1451,6 @@ export class FmStation implements PlayerStation {
       const found = await this.gatherRotation(
         genre,
         pool,
-        fresh,
         listenerIds,
         index,
         gathered,
@@ -1475,14 +1494,13 @@ export class FmStation implements PlayerStation {
   }
 
   /**
-   * Kitchen songs, then finds, then the playlist, without publishing.
-   * A prepared opener loads the whole attempt, so a genre of four songs is
-   * not stored as the next show's opening.
+   * Playlist tracks of this genre, then finds, without publishing.
+   * A prepared opener loads the whole attempt, so a thin shelf is not stored
+   * as the next show's opening. Kitchen songs stay in the `all` block.
    */
   private async gatherRotation(
     genre: GenreId,
     pool: FmSong[],
-    fresh: readonly FmSong[],
     listenerIds: ReadonlySet<string>,
     index: GenreIndex | undefined,
     tracks: Track[],
@@ -1492,20 +1510,19 @@ export class FmStation implements PlayerStation {
     const scan = this.preparingOpener;
     if (scan) this.rotationScan = true;
     try {
-      await this.loadOrdered(fresh.slice(0, take), tracks, take);
       const gap = (): number => Math.max(0, take - tracks.length);
-      if (gap() > 0 && tracks.length < required && this.deps.catalog && index) {
-        await this.finds.discover(pool, genre, gap(), listenerIds, index, tracks);
-      }
+      // The playlist is this genre. Finds only fill what the shelf did not cover.
       if (gap() > 0 && tracks.length < required && this.deps.genreTracks) {
         await this.finds.addPlaylist(genre, pool, tracks, gap());
       }
-      // Keep filling the set once it is viable, up to `take`.
-      if (tracks.length >= required && gap() > 0 && this.deps.catalog && index) {
+      if (gap() > 0 && tracks.length < required && this.deps.catalog && index) {
         await this.finds.discover(pool, genre, gap(), listenerIds, index, tracks);
       }
       if (tracks.length >= required && gap() > 0 && this.deps.genreTracks) {
         await this.finds.addPlaylist(genre, pool, tracks, gap());
+      }
+      if (tracks.length >= required && gap() > 0 && this.deps.catalog && index) {
+        await this.finds.discover(pool, genre, gap(), listenerIds, index, tracks);
       }
       return tracks.length;
     } finally {
@@ -1541,25 +1558,18 @@ export class FmStation implements PlayerStation {
   }
 
   /**
-   * Unaired kitchen songs for one rotation genre. `other` is songs tagged
-   * that, or not tagged at all. At most one set, so five means at least five.
+   * Unaired kitchen songs for the `all` block, any genre. A named genre
+   * (rock, pop, …) does not take them: that block is the genre's own shelf.
    */
   private freshFor(
     genre: GenreId,
     open: readonly FmSong[],
     index: GenreIndex | undefined,
   ): FmSong[] {
-    if (!index) return [];
-    if (genre === 'other') {
-      const played = new Set(this.recent);
-      const fresh = open.filter((song) => {
-        if (played.has(song.key) || sidelined(song)) return false;
-        const known = index.genreOf(song.key);
-        return known === 'other' || known === undefined;
-      });
-      return sampleCrate(fresh, [], SET_MAX);
-    }
-    return genreSongs(open, this.recent, genre, (song) => index.genreOf(song.key));
+    if (!index || genre !== 'all') return [];
+    const played = new Set(this.recent);
+    const fresh = open.filter((song) => !played.has(song.key) && !sidelined(song));
+    return sampleCrate(fresh, [], ALL_BLOCK_SONGS);
   }
 
   /** Give songs back to the later planners. A failed genre must not keep them. */
@@ -1581,7 +1591,7 @@ export class FmStation implements PlayerStation {
 
   /** Count this set toward the block. A short set, or a full block, closes it. */
   private noteRotation(genre: GenreId, tracks: readonly Track[], wanted: number): void {
-    const limit = blockSongCount(this.deps.blockSongs);
+    const limit = genre === 'all' ? ALL_BLOCK_SONGS : blockSongCount(this.deps.blockSongs);
     if (this.preparingOpener) {
       this.rotation = { genre, songs: tracks.length, limit, artists: [], closed: false };
       return;

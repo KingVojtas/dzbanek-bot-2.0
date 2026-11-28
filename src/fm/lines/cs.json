@@ -237,6 +237,23 @@
       "Noc má vlastní blok {genre}. Otevíráme ji: {song}.",
       "Je {time} a sklenice se sušenkami je pořád venku. Krátký blok: {genre}, začínáme {song}."
     ],
+    "allOpen": [
+      "{station} volá {server}. Je {time}. Krátký blok všeho, co se na tomhle serveru hrálo, začíná {song}.",
+      "Tady {station} pro {server}. Je {time}. Krátce všechno, co tenhle server pustil, a první je {song}.",
+      "{station} zdraví {server}. Je {time}. Krátký blok písniček, které se tu už hrály, otevírá {song}.",
+      "Je {time} a {station} volá {server}. Krátký blok všeho hraného na tomhle serveru, první je {song}.",
+      "{server}, tady {station}. Je {time}. Pár písniček ze všeho, co se tu hrálo, a začínáme {song}.",
+      "{station} pro {server}. Je {time}. Krátký blok všech písniček z tohohle serveru, první je {song}.",
+      "Je {time}. {station} volá {server} s krátkým blokem všeho, co se tu pustilo, a začíná {song}.",
+      "{server}, je {time}. {station} dává krátký blok písniček hraných na tomhle serveru. První: {song}.",
+      "Volá {station}, na příjmu je {server}. Je {time}. Krátce všechno hrané tady, a show otevírá {song}.",
+      "{station} na lince pro {server}. Je {time}. Krátký blok všech písniček, které tenhle server hrál, začínáme {song}.",
+      "Je {time} na {station}. {server}, teď krátký blok všeho, co se tu hrálo, a první je {song}.",
+      "{server}, sušenka k tomu. Je {time}. {station} hraje krátký blok písniček z tohohle serveru, začíná {song}.",
+      "Tady {station}. {server} je na příjmu a je {time}. Krátký blok všeho hraného tady, první ven {song}.",
+      "{station} volá {server} v {time}. Ne jeden žánr. Krátký blok všeho, co se na serveru hrálo, a první je {song}.",
+      "Je {time}. {server}, {station} dává krátký blok všech písniček hraných tady. Začínáme: {song}."
+    ],
     "dedication": [
       "Máme tu vzkaz. Od: {from}, pro: {to}. „{message}“ A k tomu hraje {song}.",
       "Máme tu vzkaz. Od: {from}, pro: {to}. „{message}“",

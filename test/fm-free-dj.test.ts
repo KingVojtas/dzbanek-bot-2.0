@@ -114,6 +114,8 @@ describe('classifyGenre', () => {
     assert.equal(classifyGenre(['Alternativní hudba'], null), 'rock');
     assert.equal(classifyGenre(['Indie Rock'], null), 'indie');
     assert.equal(classifyGenre(['Alternative Rock'], null), 'rock');
+    assert.equal(classifyGenre(['Pop Rock'], 'US'), 'pop');
+    assert.equal(classifyGenre(['Pop/Rock'], null), 'pop');
     assert.equal(classifyGenre(['Elektronická hudba'], null), 'edm');
     assert.equal(classifyGenre(['Taneční hudba'], 'CZ'), 'edm');
     assert.equal(classifyGenre(['Latin Music'], 'CO'), 'latin');
@@ -152,11 +154,12 @@ describe('classifyGenre', () => {
 });
 
 describe('genre rotation', () => {
-  it('walks the list, and a fresh server starts at rock', () => {
-    assert.equal(rotationAfter(null), 'rock');
+  it('walks the list, and a fresh server starts with the all block', () => {
+    assert.equal(rotationAfter(null), 'all');
+    assert.equal(rotationAfter('all'), 'rock');
     assert.equal(rotationAfter('rock'), 'rap');
-    assert.equal(rotationAfter('latin'), 'other');
-    assert.equal(rotationAfter('other'), 'rock');
+    assert.equal(rotationAfter('latin'), 'all');
+    assert.equal(rotationAfter('other'), 'all');
     let genre = rotationAfter(null);
     const seen: string[] = [];
     for (let n = 0; n < GENRE_ROTATION.length; n += 1) {
@@ -164,7 +167,7 @@ describe('genre rotation', () => {
       genre = rotationAfter(genre);
     }
     assert.deepEqual(seen, [...GENRE_ROTATION]);
-    assert.equal(genre, 'rock');
+    assert.equal(genre, 'all');
   });
 
   it('describes the break in the radio reply, and leaves it out at 0', () => {
@@ -516,6 +519,18 @@ describe('line book', () => {
       momentsFor({ set: 2, newBlock: false, hour: 18, newcomers: [], how: 'catch', by: 'Matěj' }),
       ['setOpen', 'byCatch'],
     );
+    assert.deepEqual(
+      momentsFor({
+        set: 4,
+        newBlock: true,
+        hour: 2,
+        newcomers: ['Ana'],
+        how: 'play',
+        by: 'Vojta',
+        all: true,
+      }),
+      ['allOpen'],
+    );
   });
 
   it('does not repeat a line while unused ones remain', () => {
@@ -655,6 +670,7 @@ describe('catalog parsers', () => {
     assert.equal(playlistFits('rnb', 'R&B Hits'), true);
     assert.equal(playlistFits('metal', 'Rock Essentials'), false);
     assert.equal(playlistFits('other', 'Anything'), true);
+    assert.equal(playlistFits('all', 'Anything'), false);
   });
 
   it('matches a find without the release label Deezer adds to its title', () => {

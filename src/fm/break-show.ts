@@ -173,6 +173,8 @@ export async function renderBreakTail(
   voices: BreakVoices,
   rng: () => number = Math.random,
   files: BreakFiles | null = null,
+  /** Already filled. Replaces the coming-up line and the spoken outro. */
+  announcement?: string,
 ): Promise<BreakClip> {
   const built = createAssembly();
   const full: BreakSlots = {
@@ -183,17 +185,22 @@ export async function renderBreakTail(
     songs: slots.songs,
     count: slots.count,
   };
-  await built.voice(
-    'comingUp',
-    voices.dj,
-    take(book.comingUp, new Set(), new Set(), rng),
-    book.comingUp,
-    full,
-  );
+  if (announcement) {
+    await built.voice('comingUp', voices.dj, 0, [announcement], full);
+  } else {
+    await built.voice(
+      'comingUp',
+      voices.dj,
+      take(book.comingUp, new Set(), new Set(), rng),
+      book.comingUp,
+      full,
+    );
+  }
   const back = files ? await files.back() : null;
   if (back?.length) built.file('back', back);
   const genre = files ? await files.genre() : null;
   if (genre?.length) built.file('genre', genre);
+  else if (announcement) built.chime();
   else {
     built.chime();
     await built.voice(
