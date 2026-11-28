@@ -18,6 +18,7 @@ interface EmojiRule {
 }
 
 const EMOJI_RULES: readonly EmojiRule[] = [
+  { phrases: ['rob run'], emoji: '🏃', priority: 100 },
   { phrases: ['arc raiders', 'raiders'], emoji: '🎯', priority: 100 },
   { phrases: ['dayz'], emoji: '🧟', priority: 100 },
   { phrases: ['minecraft'], emoji: '⛏️', priority: 100 },

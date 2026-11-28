@@ -36,6 +36,8 @@ import { SteamLinkStore } from './deals/steam/steam-links';
 import { registerEvents } from './events';
 import { KitchenFm } from './fm/KitchenFm';
 import { KITCHEN_ROLES_CRON, syncKitchenRoles } from './greetings/tenure';
+import { syncGameLobby } from './rooms/game-lobby';
+import { syncRulesGate } from './rooms/rules-gate';
 import { SongReactionStore } from './fm/reactions';
 import { KitchenBoard } from './kitchen/KitchenBoard';
 import { KITCHEN_CHART_CRON } from './kitchen/chart';
@@ -351,17 +353,13 @@ async function main(): Promise<void> {
 
     const rolesJob = new Cron(KITCHEN_ROLES_CRON, cronOpts, () => {
       if (stopped) return;
-      void syncKitchenRoles(client, logger).catch((error) =>
-        logger.error('Kitchen roles failed:', error),
-      );
+      void syncRanks(client, logger);
     });
     jobs.push(rolesJob);
     logger.info(
       `Kitchen roles: cron "${KITCHEN_ROLES_CRON}" (${config.timezone}), next ${rolesJob.nextRun()?.toISOString() ?? '?'}.`,
     );
-    void syncKitchenRoles(client, logger).catch((error) =>
-      logger.error('Kitchen roles failed:', error),
-    );
+    void syncRanks(client, logger);
     logger.info(`Multi-server ready: in ${client.guilds.cache.size} guild(s).`);
     publishHost(false);
     hostTimer = setInterval(() => {
@@ -408,6 +406,13 @@ async function main(): Promise<void> {
 process.on('unhandledRejection', (reason) => {
   logger.error('Unhandled promise rejection:', reason);
 });
+
+/** Kitchen ranks, then the game table, then the rules gate, so the role creates do not race. */
+async function syncRanks(client: Client, log: Logger): Promise<void> {
+  await syncKitchenRoles(client, log).catch((error) => log.error('Kitchen roles failed:', error));
+  await syncGameLobby(client, log).catch((error) => log.error('Game lobby failed:', error));
+  await syncRulesGate(client, log).catch((error) => log.error('Rules gate failed:', error));
+}
 
 /**
  * The bot profile's About Me, also used as its bio on each server. Discord caps the About Me

@@ -12,6 +12,8 @@ import { buildReplyEmbed } from '../core/embeds';
 import type { Command, Services } from '../core/types';
 import { QUIZ_BUTTON_PREFIX } from '../quiz/display';
 import { CATCH_PLAY_PREFIX, RADIO_VOTE_PREFIX } from '../kitchen/display';
+import { GAME_BUTTON_PREFIX, handleGameButton } from '../rooms/game-lobby';
+import { handleRulesButton, RULES_BUTTON_ID } from '../rooms/rules-gate';
 import { handleCatchPlay, handleRadioVoteButton } from './buttons/kitchen';
 import { handleMusicButton } from './buttons/music';
 import { handleQueuePage, handleWishlistPage } from './buttons/pages';
@@ -98,5 +100,15 @@ async function handleButton(interaction: ButtonInteraction, services: Services):
 
   if (interaction.customId.startsWith(QUEUE_BUTTON_PREFIX)) {
     await handleQueuePage(interaction, services);
+    return;
+  }
+
+  if (interaction.customId.startsWith(GAME_BUTTON_PREFIX)) {
+    await handleGameButton(interaction, services);
+    return;
+  }
+
+  if (interaction.customId === RULES_BUTTON_ID) {
+    await handleRulesButton(interaction, services);
   }
 }
