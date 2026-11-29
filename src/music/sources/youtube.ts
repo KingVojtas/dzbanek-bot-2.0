@@ -1,4 +1,6 @@
-import { join } from 'node:path';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
 import { Transform, type PassThrough, type Readable } from 'node:stream';
 import youtubeDl from 'youtube-dl-exec';
 import type { Track, TrackSource } from '../../core/types';
@@ -15,6 +17,11 @@ import {
 import { findSoundCloudStandIn } from './soundcloud';
 
 const YTDLP_CACHE = join(process.cwd(), 'data', 'yt-dlp-cache');
+/**
+ * stdout downloads name their pieces `--FragN` in the working directory.
+ * Two of those in one directory splice into the song Discord is playing.
+ */
+const AUDIO_WORK_PREFIX = 'dzbanek-ytdlp-';
 
 const PLAYLIST_CAP = 50;
 const YOUTUBE_HOST = /(?:youtube\.com|youtu\.be|music\.youtube\.com)/i;
@@ -59,6 +66,25 @@ interface YtDlpJson {
   upload_date?: string;
   _type?: string;
   entries?: (YtDlpJson | null)[];
+}
+
+/** A search is metadata. Opening it as audio is how another song lands in voice. */
+export function rejectSearchAudio(url: string): void {
+  if (/^ytsearch\d*:/i.test(url.trim())) {
+    throw new Error('A search does not open audio.');
+  }
+}
+
+/** One audio download's directory. Fragments in here cannot meet another download. */
+export function createAudioWorkDir(): string {
+  return mkdtempSync(join(tmpdir(), AUDIO_WORK_PREFIX));
+}
+
+/** Remove a directory from {@link createAudioWorkDir}. Other paths are left alone. */
+export function releaseAudioWorkDir(dir: string): void {
+  const name = basename(dir);
+  if (!name.startsWith(AUDIO_WORK_PREFIX) || name.includes('..')) return;
+  rmSync(dir, { recursive: true, force: true });
 }
 
 function isYouTubeUrl(input: string): boolean {
@@ -239,8 +265,6 @@ export class YouTubeSource implements TrackSource {
   /** Query or URL → slim metadata, oldest first (Map keeps insertion order). */
   private readonly resolved = new Map<string, { at: number; entries: YtDlpJson[] }>();
   private readonly warmed = new Map<string, WarmEntry>();
-  /** A `ytsearch1:` download started while the flat search runs, keyed by the query. */
-  private readonly searchWarm = new Map<string, WarmEntry>();
 
   /** Told when YouTube streams a song (true) or refuses with a bot check (false). */
   onYouTube: ((ok: boolean) => void) | null = null;
@@ -279,17 +303,13 @@ export class YouTubeSource implements TrackSource {
       return [info];
     });
 
-    if (!isYouTubeUrl(trimmed)) {
-      const id = entries[0]?.id;
-      if (id) this.bindSearchWarm(trimmed, id);
-      else this.dropSearchWarm(trimmed);
-    }
     return entries.flatMap((entry) => toTrack(entry, requestedBy) ?? []);
   }
 
   /**
-   * Search YouTube for a single best match. Used by the Spotify resolver
-   * (`"Artist - Title"` queries) without treating the query as a URL.
+   * Search YouTube for a single best match. Metadata only: Kitchen FM's finds
+   * and Spotify both call this while a song is already in voice, and a search
+   * must not start a second download.
    */
   async searchOne(
     query: string,
@@ -300,8 +320,6 @@ export class YouTubeSource implements TrackSource {
       const found = await searchFirst(query);
       return found ? [found] : [];
     });
-    if (hit?.id) this.bindSearchWarm(query, hit.id);
-    else this.dropSearchWarm(query);
     return hit ? toTrack(hit, requestedBy, extras) : null;
   }
 
@@ -319,26 +337,6 @@ export class YouTubeSource implements TrackSource {
       if (this.warmed.get(id)?.stream === stream) this.warmed.delete(id);
     });
     this.warmed.set(id, entry);
-  }
-
-  /**
-   * Start `ytsearch1:` audio while the flat search is still running.
-   * Claimed later only if yt-dlp's id is the search hit's id.
-   */
-  warmSearch(query: string): void {
-    const key = query.trim();
-    if (!key || this.searchWarm.has(key)) return;
-    const spawned = this.trySpawn(`ytsearch1:${key}`, true);
-    if (!spawned) return;
-    const stream = bufferStream(spawned.audio);
-    const entry = this.holdWarm(stream, spawned.ready, () => {
-      if (this.searchWarm.get(key)?.stream === stream) this.searchWarm.delete(key);
-      for (const [warmId, warm] of this.warmed) {
-        if (warm.stream === stream) this.warmed.delete(warmId);
-      }
-    });
-    entry.expectId = spawned.videoId;
-    this.searchWarm.set(key, entry);
   }
 
   /**
@@ -447,27 +445,6 @@ export class YouTubeSource implements TrackSource {
     return spawned.audio;
   }
 
-  /** Move a search download onto its video id, or drop it when the search missed. */
-  private bindSearchWarm(query: string, id: string): void {
-    const warm = this.searchWarm.get(query.trim());
-    if (!warm) return;
-    this.searchWarm.delete(query.trim());
-    if (this.warmed.has(id)) {
-      clearTimeout(warm.timer);
-      warm.stream.destroy();
-      return;
-    }
-    this.warmed.set(id, warm);
-  }
-
-  private dropSearchWarm(query: string): void {
-    const warm = this.searchWarm.get(query.trim());
-    if (!warm) return;
-    this.searchWarm.delete(query.trim());
-    clearTimeout(warm.timer);
-    warm.stream.destroy();
-  }
-
   private takeWarm(id: string): WarmEntry | undefined {
     const warm = this.warmed.get(id);
     if (!warm) return undefined;
@@ -518,6 +495,7 @@ export class YouTubeSource implements TrackSource {
    * ends empty, so `ready` waits for real bytes and otherwise carries the error.
    */
   private spawnStream(url: string, printId = false, clients?: string | null): SpawnedStream {
+    rejectSearchAudio(url);
     return this.openAudio(url, printId, clients === undefined ? this.clients : clients);
   }
 }
@@ -553,22 +531,43 @@ export async function timeYouTubeClient(
  * ends empty, so `ready` waits for real bytes and otherwise carries the error.
  */
 function openYouTubeStream(url: string, printId: boolean, clients: string | null): SpawnedStream {
-  const subprocess = youtubeDl.exec(
-    url,
-    {
-      output: '-',
-      format: 'bestaudio/best',
-      noPlaylist: true,
-      quiet: true,
-      // The id is printed on stderr. Audio stays on stdout (`-o -`).
-      ...(printId ? { print: 'before_dl:%(id)s', noSimulate: true } : {}),
-      ...streamFlags(clients),
-    } as Parameters<typeof youtubeDl.exec>[1],
-    { stdio: ['ignore', 'pipe', 'pipe'] },
-  );
+  rejectSearchAudio(url);
+  // `--paths` is ignored for `-o -`, so the pieces would still share one directory.
+  const workDir = createAudioWorkDir();
+  let released = false;
+  const release = (): void => {
+    if (released) return;
+    released = true;
+    releaseAudioWorkDir(workDir);
+  };
+  let subprocess: ReturnType<typeof youtubeDl.exec>;
+  try {
+    subprocess = youtubeDl.exec(
+      url,
+      {
+        output: '-',
+        format: 'bestaudio/best',
+        noPlaylist: true,
+        quiet: true,
+        // The id is printed on stderr. Audio stays on stdout (`-o -`).
+        ...(printId ? { print: 'before_dl:%(id)s', noSimulate: true } : {}),
+        ...streamFlags(clients),
+      } as Parameters<typeof youtubeDl.exec>[1],
+      { stdio: ['ignore', 'pipe', 'pipe'], cwd: workDir },
+    );
+  } catch (error) {
+    release();
+    throw error;
+  }
 
   const stdout = subprocess.stdout;
   if (!stdout) {
+    release();
+    try {
+      subprocess.kill();
+    } catch {
+      /* already dead */
+    }
     throw new Error('yt-dlp produced no audio stream.');
   }
 
@@ -614,6 +613,8 @@ function openYouTubeStream(url: string, printId: boolean, clients: string | null
       /* already dead */
     }
     if (!stdout.destroyed) stdout.destroy();
+    // The bytes already read stay on the stream. The pieces on disk do not.
+    release();
   };
   audio.once('close', kill);
   audio.once('error', kill);
@@ -635,7 +636,7 @@ interface WarmEntry {
 /**
  * The id yt-dlp prints on stderr (`before_dl:%(id)s`). It arrives before the
  * audio. Null when the line never comes, including once audio has started
- * without one, so a search download is not held open to guess.
+ * without one.
  */
 function printedVideoId(
   stderr: Readable | null,

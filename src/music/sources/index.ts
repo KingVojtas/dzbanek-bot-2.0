@@ -32,15 +32,12 @@ export class CompositeTrackSource implements TrackSource {
     return this.spotify.resolveProgressive(input, requestedBy, onTracks);
   }
 
-  /** Start audio for a YouTube video, or for a text search, while the title is still loading. */
+  /** Start audio for one YouTube video while its title is still loading. A text search stays metadata. */
   warm(input: string): void {
     const trimmed = input.trim();
-    if (!trimmed || isSpotifyUrl(trimmed)) return;
-    if (isYouTubeUrl(trimmed) && !/[?&]list=|\/playlist\?/i.test(trimmed)) {
-      this.youtube.warm(trimmed);
-      return;
-    }
-    if (!isYouTubeUrl(trimmed)) this.youtube.warmSearch(trimmed);
+    if (!trimmed || isSpotifyUrl(trimmed) || !isYouTubeUrl(trimmed)) return;
+    if (/[?&]list=|\/playlist\?/i.test(trimmed)) return;
+    this.youtube.warm(trimmed);
   }
 
   stream(track: Track): Promise<Readable> {
