@@ -463,6 +463,51 @@ async function publishRules(channel: TextChannel, log: Logger): Promise<void> {
   log.info(`Rules gate: updated the rules in ${channel.guild.name}.`);
 }
 
+/** Fields always sit under the description, so the rules and the how-to stay one block. */
+const HOUSE_RULES: readonly (readonly [string, string])[] = [
+  ['🤝 **1. Be decent**', 'Argue the point, not the person. No slurs, harassment, or piling on.'],
+  [
+    '🚫 **2. No spam or self-promo**',
+    'No ads, scam links, unsolicited invites, or pinging the whole room.',
+  ],
+  [
+    '⚖️ **3. Keep it clean & legal**',
+    'Follow Discord ToS. No NSFW, gore, or anything that would get the kitchen shut down.',
+  ],
+  [
+    '📌 **4. Use the right channels**',
+    'Keep topics in their proper rooms so the place stays readable.',
+  ],
+  ['🎙️ **5. Respect voice chat**', 'No mic spam, ear-rape, soundboard abuse, or channel hopping.'],
+  [
+    '🔒 **6. No drama or doxxing**',
+    "Keep personal beef out of public chat and never share anyone's private info.",
+  ],
+  ['🧠 **7. Use common sense**', "Don't hunt for loopholes. If it feels shady, don't do it."],
+  [
+    '🛡️ **8. Staff have the last word**',
+    'Respect moderation decisions. If something feels off, bring it up calmly in DMs.',
+  ],
+];
+
+function rulesDescription(games: string): string {
+  const rules = HOUSE_RULES.map(([heading, text]) => `${heading}\n${text}`).join('\n\n');
+  return [
+    'The rest of the kitchen stays shut until you agree.',
+    '',
+    rules,
+    '',
+    '────────────',
+    '',
+    '🔑 **How it works**',
+    '• **Getting in:** Press **I agree** once. The doors open, and they stay open.',
+    '• **Game rooms:** Open ' +
+      games +
+      ' and press the game you play to unlock its channel. ' +
+      'Press the same button again to close the door.',
+  ].join('\n');
+}
+
 function rulesPayload(guild: Guild): {
   embeds: EmbedBuilder[];
   components: ActionRowBuilder<ButtonBuilder>[];
@@ -472,32 +517,9 @@ function rulesPayload(guild: Guild): {
     embeds: [
       new EmbedBuilder()
         .setColor(RULES_COLOR)
-        .setTitle('House rules')
-        .setDescription(
-          'The rest of the kitchen stays shut until you agree.\n\n' +
-            '**Getting in.** Press **I agree** once. The doors open, and they stay open.\n\n' +
-            `**Game rooms.** For a game’s text channel, open ${games} and press the game you play. ` +
-            'That room opens. Press the same button again and the door closes.',
-        )
-        .addFields(
-          {
-            name: 'Be decent',
-            value: 'Argue the point, not the person. No slurs, and no piling on.',
-          },
-          {
-            name: 'No spam',
-            value: 'No ads, scam links, or pinging the whole room.',
-          },
-          {
-            name: 'Keep it legal',
-            value: 'Nothing that would get the kitchen shut down.',
-          },
-          {
-            name: 'Staff',
-            value: 'Staff have the last word.',
-          },
-        )
-        .setFooter({ text: 'One press, and you’re in' }),
+        .setTitle('🏠 House rules')
+        .setDescription(rulesDescription(games))
+        .setFooter({ text: "🍪 One press, and you're in." }),
     ],
     components: [
       new ActionRowBuilder<ButtonBuilder>().addComponents(
