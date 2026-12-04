@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { buttonLabel, commandLabel, spanSeconds, voiceStep } from '../src/db/ledger-rules';
+import {
+  buttonLabel,
+  commandLabel,
+  spanSeconds,
+  speakerDrift,
+  voiceStep,
+  withSpeaker,
+} from '../src/db/ledger-rules';
 
 describe('kitchen ledger', () => {
   it('names a command with its subcommand', () => {
@@ -23,6 +30,16 @@ describe('kitchen ledger', () => {
     assert.equal(voiceStep('1', null), 'leave');
     assert.equal(voiceStep('1', '2'), 'move');
     assert.equal(voiceStep(undefined, ''), 'stay');
+  });
+
+  it('marks only the channel Dzbanek is in as the speaker', () => {
+    assert.equal(withSpeaker('kitchen', 'kitchen'), true);
+    assert.equal(withSpeaker('kitchen', 'sofa'), false);
+    assert.equal(withSpeaker(null, 'kitchen'), false);
+    assert.equal(withSpeaker('kitchen', null), false);
+    assert.equal(speakerDrift(false, 'kitchen', 'kitchen'), true);
+    assert.equal(speakerDrift(true, 'kitchen', 'kitchen'), false);
+    assert.equal(speakerDrift(true, null, 'kitchen'), true);
   });
 
   it('counts a closed call and treats a backwards clock as zero', () => {
