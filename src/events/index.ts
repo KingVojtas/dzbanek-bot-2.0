@@ -3,6 +3,7 @@ import type { Command, Services } from '../core/types';
 import { registerGuildJoinEvents } from './guildJoin';
 import { registerGuildMemberEvents } from './guildMembers';
 import { registerInteractionCreate } from './interactionCreate';
+import { registerVoiceLedger } from './voice';
 
 export function registerEvents(
   client: Client,
@@ -16,4 +17,5 @@ export function registerEvents(
   registerInteractionCreate(client, commands, services);
   registerGuildMemberEvents(client, services);
   registerGuildJoinEvents(client, services);
+  registerVoiceLedger(client, services);
 }

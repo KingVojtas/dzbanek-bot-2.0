@@ -18,6 +18,7 @@ import { handleCatchPlay, handleRadioVoteButton } from './buttons/kitchen';
 import { handleMusicButton } from './buttons/music';
 import { handleQueuePage, handleWishlistPage } from './buttons/pages';
 import { handleRadioButton } from './buttons/radio';
+import { buttonLabel, commandLabel, noteEvent, type LedgerKind } from '../db/ledger';
 
 export function registerInteractionCreate(
   client: Client,
@@ -40,11 +41,19 @@ export function registerInteractionCreate(
           services.logger.warn(`Unknown command: /${interaction.commandName}`);
           return;
         }
+        remember(interaction.guildId, interaction.user.id, 'command', commandName(interaction), services);
         await command.execute(interaction, services);
         return;
       }
 
       if (interaction.isButton()) {
+        remember(
+          interaction.guildId,
+          interaction.user.id,
+          'button',
+          buttonLabel(interaction.customId),
+          services,
+        );
         await handleButton(interaction, services);
       }
     } catch (error) {
@@ -61,6 +70,37 @@ export function registerInteractionCreate(
         }
       }
     }
+  });
+}
+
+function commandName(interaction: {
+  commandName: string;
+  options: {
+    getSubcommandGroup(required?: boolean): string | null;
+    getSubcommand(required?: boolean): string | null;
+  };
+}): string {
+  try {
+    return commandLabel(
+      interaction.commandName,
+      interaction.options.getSubcommandGroup(false),
+      interaction.options.getSubcommand(false),
+    );
+  } catch {
+    return interaction.commandName;
+  }
+}
+
+function remember(
+  guildId: string | null,
+  userId: string,
+  kind: LedgerKind,
+  name: string,
+  services: Services,
+): void {
+  if (!guildId) return;
+  void noteEvent({ guildId, userId, kind, name }).catch((error) => {
+    services.logger.debug('Ledger:', error);
   });
 }
 

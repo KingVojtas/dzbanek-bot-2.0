@@ -26,6 +26,7 @@ import {
   ensureSongReactionTable,
   ensureSteamLinkTable,
 } from './db/client';
+import { ensureLedgerTables } from './db/ledger';
 import { migrateJsonStoresIfNeeded } from './db/migrate-json';
 import { EpicFreeGamesService } from './deals/epic/EpicFreeGamesService';
 import { GuildSettingsStore } from './deals/guild-settings';
@@ -71,6 +72,7 @@ async function main(): Promise<void> {
   await ensureQuizTables();
   await ensureSongReactionTable();
   await ensurePlayLogTable();
+  await ensureLedgerTables();
   await migrateJsonStoresIfNeeded();
 
   const guildSettings = new GuildSettingsStore();

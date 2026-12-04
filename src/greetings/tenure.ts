@@ -174,4 +174,15 @@ async function applyKitchenRole(
   if (!hasTarget) await member.roles.add(target.id, REASON);
   if (stale.size > 0) await member.roles.remove([...stale.keys()], REASON);
   log.info(`Kitchen roles: ${member.displayName} is now ${target.name} in ${member.guild.name}.`);
+  try {
+    const { noteEvent } = await import('../db/ledger');
+    await noteEvent({
+      guildId: member.guild.id,
+      userId: member.id,
+      kind: 'role',
+      name: target.name,
+    });
+  } catch (error) {
+    log.debug('Ledger:', error);
+  }
 }
